@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Netzplan Fancy Kuli</title>
+<meta name="claude:search" content="Interaktiver Netzplan für das Schulprojekt Webshop Fancy Kuli der Karl Kuli AG, abgeleitet aus dem Gantt-Diagramm. Man klickt ein Kästchen an und ändert Bezeichnung, Dauer, Vorgänger und festen Beginn oder legt neue Vorgänge an; frühester und spätester Anfang und Ende, Puffer, Kalenderdaten und der kritische Pfad werden sofort neu berechnet. Vorgangsknoten im klassischen Netzplan-Format mit Pfeilen, rot markierter kritischer Pfad, darunter eine Tabelle zum Kopieren.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachlich, wie eine Zeitungsgrafik – Ergebnis zuerst.
+   IDEA: ein Netzplan auf Projektpapier, wie er in der IHK-Prüfung gezeichnet wird.
+   PICTURE: der Netzplan selbst, Knoten mit FAZ/FEZ/SAZ/SEZ, kritischer Pfad rot.
+   COLOUR and TYPE: Weiß, Tinte #121212, Rot #e3120b, Schiefer #2e6f8e; Source Serif 4 + Inter.
+   LAYOUT: Titel + Kennzahlen, darunter Netzplan (scrollbar), dann Eingabetabelle. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e9eef0);--mut:light-dark(#5b6670,#9fb0ba);--red:light-dark(#e3120b,#ff5a4f);--sl:light-dark(#2e6f8e,#7fb6d1);--pan:light-dark(#e3ecf0,#1a2830);--rule:light-dark(#c9d3d8,#2e3f48);--node:light-dark(#fff,#13222a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.05;text-wrap:balance;margin:0}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+<style>
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:13px;padding:3px 10px;margin-bottom:14px}
+h1{font-size:clamp(30px,5vw,48px)}
+.lead{color:var(--mut);max-width:68ch;margin:12px 0 0}
+.kpi{display:flex;flex-wrap:wrap;gap:0;margin-top:26px;border-top:1px solid var(--rule)}
+.kpi div{flex:1 1 200px;padding:14px 18px 6px 0}
+.kpi b{display:block;font-family:"Source Serif 4",Georgia,serif;font-size:clamp(28px,4vw,40px);line-height:1.1;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--mut)}
+.kpi .cp b{color:var(--red);font-size:clamp(20px,2.6vw,26px);white-space:normal}
+.unit{margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+select,input,button,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--node);border:1px solid var(--rule);border-radius:6px;min-height:44px;padding:0 10px}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sl);outline-offset:2px}
+</style>
+<header class="band"><div class="wrap">
+  <span class="tab">Netzplan</span>
+  <h1 id="title">Fancy Kuli Webshop: Projektdauer <span id="hDur">–</span></h1>
+  <p class="lead">Karl Kuli AG · Projektleitung Anna Lena. Vorgänge und Abhängigkeiten stammen aus der Spalte „Vorgänger“ eures Gantt-Diagramms. <b>UX/Design (B) beginnt fest am 15.01.2027</b>, Frontend-Basis (C) läuft parallel dazu, API-Schnittstellen (N) startet, wenn beide fertig sind. Klickt ein Kästchen an, um es zu bearbeiten – alles rechnet sich sofort neu.</p>
+  <div class="kpi">
+    <div><b id="kDur">–</b><span id="kEnd">Gesamtdauer</span></div>
+    <div class="cp"><b id="kCp">–</b><span>Kritischer Pfad (Gesamtpuffer 0)</span></div>
+    <div><b id="kBuf">–</b><span>Vorgänge mit Puffer</span></div>
+  </div>
+  <div class="unit"><label for="pstart">Projektstart</label><input type="date" id="pstart">
+    <label for="unit">Zeiteinheit</label>
+    <select id="unit"><option>Wochen</option><option>Tage</option></select>
+    <button id="reset" type="button">Beispielwerte wiederherstellen</button>
+  </div>
+</div></header>
+
+<style>
+.net{background:var(--pan);border-block:1px solid var(--rule)}
+.net .wrap{max-width:none}
+.leg{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;font-size:14px;color:var(--mut);margin:0 0 14px}
+.leg i{display:inline-block;width:22px;height:0;border-top:3px solid var(--red);vertical-align:middle;margin-right:6px}
+.leg i.n{border-color:var(--sl);border-top-width:2px}
+.leg .btns{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+#svgBox{overflow-x:auto;padding-bottom:8px;position:relative}
+#svg g.hd{cursor:crosshair}
+#svg g.hd circle{transition:r .12s}
+#svg g.nd:hover g.hd circle,#svg g.hd:hover circle{r:11}
+#svg path.hit{pointer-events:stroke;cursor:pointer}
+#svg path.hit:hover{stroke:color-mix(in srgb,var(--sl) 22%,transparent)}
+#svg.linking,#svg.linking g.nd{cursor:crosshair}
+#ab{position:absolute;z-index:2;display:flex;gap:8px;align-items:center;background:var(--node);border:1px solid var(--ink);border-radius:8px;padding:6px 6px 6px 12px;font-size:14px;font-weight:600;box-shadow:0 6px 20px rgb(0 0 0/.2)}
+#ab[hidden]{display:none}
+#ab #abDel{color:var(--red);border-color:var(--red)}
+#nmsg{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:6;background:var(--ink);color:var(--bg);font-weight:600;padding:8px 14px;border-radius:8px;max-width:calc(100vw - 32px);box-shadow:0 6px 20px rgb(0 0 0/.25)}
+#nmsg:empty{display:none}
+#svg{display:block;user-select:none;-webkit-user-select:none}
+#svg g.nd{cursor:pointer;touch-action:none}
+#svg.dragging,#svg.dragging g.nd{cursor:grabbing}
+#svg g.nd:focus{outline:none}
+#svg g.nd.over rect.bx{stroke:var(--sl);stroke-width:3;stroke-dasharray:7 4}
+#svg g.nd:focus-visible rect.bx,#svg g.nd.sel rect.bx{stroke:var(--sl);stroke-width:4}
+#svg g.nd:hover rect.bx{fill:var(--pan)}
+#svg text{font-family:Inter,system-ui,sans-serif;fill:var(--ink)}
+#svg text.dt{fill:var(--mut);font-size:11px}
+#svg text.dt.fx{fill:var(--sl);font-weight:600}
+.key{display:grid;grid-template-columns:repeat(3,auto);gap:0;width:max-content;border:1px solid var(--ink);font-size:12px;margin-top:16px;background:var(--node)}
+.key span{padding:3px 10px;border:1px solid var(--rule);text-align:center}
+.key .w{grid-column:span 2;text-align:left}
+#ed{position:fixed;right:16px;bottom:16px;z-index:5;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--node);border:2px solid var(--sl);border-radius:10px;padding:16px 18px;box-shadow:0 12px 40px rgb(0 0 0/.25)}
+#ed h3{font-family:"Source Serif 4",Georgia,serif;font-size:22px;margin:0 0 4px}
+#ed .info{font-size:13px;color:var(--mut);margin:0 0 10px;font-variant-numeric:tabular-nums}
+#ed label.f{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:10px 0 4px}
+#ed input:not([type=checkbox]),#ed textarea{width:100%}
+#ed textarea{min-height:70px;padding:8px 10px;resize:vertical}
+#ed .row{display:flex;gap:8px}
+#ed .row input{flex:1}
+#ed .preds{display:flex;flex-wrap:wrap;gap:6px}
+#ed .preds label{display:flex;align-items:center;gap:6px;border:1px solid var(--rule);border-radius:6px;padding:0 10px;min-height:44px;font-size:14px;cursor:pointer}
+#ed .preds label.dis{opacity:.45;cursor:not-allowed}
+#ed .preds input{width:18px;height:18px;min-height:0;margin:0}
+#ed .hint{font-size:13px;color:var(--mut);margin:4px 0 0}
+#ed .act{display:flex;gap:8px;justify-content:space-between;margin-top:16px}
+#ed #eDel{color:var(--red);border-color:var(--red)}
+#ed #eOk{background:var(--sl);border-color:var(--sl);color:#fff;font-weight:600}
+</style>
+<section class="band net"><div class="wrap">
+  <h2 style="font-size:28px;margin-bottom:10px">Vorgangsknoten-Netzplan</h2>
+  <div class="leg"><span><i></i>kritischer Pfad</span><span><i class="n"></i>Vorgang mit Puffer</span><span>Kästchen <b>anklicken</b> zum Bearbeiten, <b>ziehen</b> zum Verschieben (auf ein anderes Kästchen ziehen tauscht beide). <b>Neuer Pfeil:</b> am blauen Punkt rechts eines Kästchens ziehen und auf dem Nachfolger loslassen. <b>Pfeil anklicken</b> zum Löschen.</span><span id="nmsg" role="status"></span>
+    <span class="btns"><button id="add" type="button">+ Neuer Vorgang</button><button id="layout" type="button">Anordnung zurücksetzen</button></span></div>
+  <div id="svgBox"><svg id="svg" role="img" aria-label="Netzplan"></svg><div id="ab" hidden><span id="abT"></span><button id="abDel" type="button">Pfeil löschen</button><button id="abX" type="button" aria-label="Schließen">✕</button></div></div>
+  <div class="key" aria-label="Aufbau eines Knotens">
+    <span>FAZ</span><span></span><span>FEZ</span>
+    <span>Nr.</span><span class="w">Vorgangsbezeichnung</span>
+    <span>Dauer</span><span>GP</span><span>FP</span>
+    <span>SAZ</span><span></span><span>SEZ</span>
+  </div>
+</div></section>
+
+<aside id="ed" hidden aria-labelledby="eT">
+  <h3 id="eT">Vorgang</h3>
+  <p class="info" id="eInfo"></p>
+  <label class="f" for="eN">Bezeichnung</label><input id="eN" type="text" autocomplete="off">
+  <label class="f" for="eD">Dauer (<span id="eU">Wochen</span>)</label><input id="eD" type="number" min="0" step="1" inputmode="decimal">
+  <label class="f" for="eS">Fester Beginn (frühestens am)</label>
+  <div class="row"><input id="eS" type="date"><button id="eSx" type="button">Entfernen</button></div>
+  <p class="hint">Leer lassen, dann beginnt der Vorgang direkt nach seinen Vorgängern.</p>
+  <span class="f" style="display:block;font-size:13px;font-weight:600;color:var(--mut);margin:10px 0 4px">Vorgänger</span>
+  <div class="preds" id="eP"></div>
+  <p class="hint">Ausgegraut: würde einen Kreis erzeugen.</p>
+  <label class="f" for="eW">Arbeitspakete</label><textarea id="eW"></textarea>
+  <div class="act"><button id="eDel" type="button">Vorgang löschen</button><button id="eOk" type="button">Fertig</button></div>
+</aside>
+
+<style>
+table{border-collapse:collapse;width:100%;min-width:980px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.dt{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
+td.dt b{color:var(--sl);font-size:12px}
+td small{display:block;color:var(--mut);font-size:13px;line-height:1.4}
+tr.crit td:first-child{box-shadow:inset 4px 0 var(--red)}
+tr.crit .gp{color:var(--red);font-weight:600}
+td input{width:78px;text-align:right}
+td button.id{font-weight:700;min-width:44px;padding:0 8px}
+.bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:18px 0 0}
+.note{margin-top:26px;max-width:72ch;font-size:15px}
+.note li{margin-bottom:8px}
+</style>
+<section class="band"><div class="wrap">
+  <h2 style="font-size:28px">Berechnung</h2>
+  <p class="lead">Vorwärtsrechnung: FAZ = größtes FEZ der Vorgänger (oder der feste Beginn, falls dieser später liegt), FEZ = FAZ + Dauer. Rückwärtsrechnung: SEZ = kleinstes SAZ der Nachfolger, SAZ = SEZ − Dauer. GP = SAZ − FAZ, FP = kleinstes FAZ der Nachfolger − FEZ. Zählweise ab 0 (Projektstart = 0). Weil B erst am 15.01. beginnen kann, haben A und C je eine Woche Puffer.</p>
+  <div class="scroll" style="margin-top:16px"><table>
+    <thead><tr><th>Nr.</th><th>Vorgang / Arbeitspakete</th><th>Vorgänger</th><th class="n">Dauer</th><th>Zeitraum</th><th class="n">FAZ</th><th class="n">FEZ</th><th class="n">SAZ</th><th class="n">SEZ</th><th class="n">GP</th><th class="n">FP</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table></div>
+  <div class="bar"><button id="copy" type="button">Tabelle kopieren (für Excel)</button><span id="msg" role="status" style="font-size:14px;color:var(--mut)"></span></div>
+  <div class="note">
+    <h2 style="font-size:22px;margin-bottom:8px">Was mir im Gantt aufgefallen ist</h2>
+    <ul>
+      <li><b>Buchstabe J doppelt:</b> „Konto/Gast“ und „Dokumentation“ heißen beide J. Weil Checkout von „E, J“ abhängt, habe ich J für Konto/Gast gelassen und die Dokumentation hier <b>M</b> genannt.</li>
+      <li><b>Dokumentation:</b> Der Balken läuft über das ganze Projekt, als Vorgänger steht aber I (Release). Der Netzplan folgt der Vorgänger-Spalte, also kommt M nach dem Release. Wenn ihr parallel dokumentiert, gehört das eher nicht als eigener Vorgang in den Netzplan.</li>
+      <li><b>Nummerierung der Pakete:</b> 1.5 steht unter A, 1.2–1.4 und 2.1 unter B; 9.1 liegt in G, 9.2 in I. Das ist kein Fehler im Netzplan, wirkt aber im PSP uneinheitlich.</li>
+      <li>Tippfehler: „Betsätigung“ → Bestätigung, „Tastatus“ → Tastatur; Seitentitel „Karl Kuli“ vs. „Karl Kalli AG“.</li>
+    </ul>
+  </div>
+</div></section>
+
+<script>
+{
+const DEFV=[
+ {id:'A',n:'Anforderungen',p:[],d:4,c:0,r:1,w:'1.1 Quellen/Anforderungen · 1.5 Methoden/PSP/Protokolle'},
+ {id:'B',n:'UX/Design',p:['A'],d:6,s:'2027-01-15',c:1,r:1,w:'1.2 User Journeys/Seitenplan · 1.3 Wireframes · 1.4 Pflichtenheft/Schnittstellen · 2.1 Designsystem'},
+ {id:'C',n:'Frontend-Basis',p:['A'],d:6,c:1,r:2,w:'2.2 Header/Footer/Navigation · 2.3 Startseite/Rechtsseiten · 2.4 Responsive Basis'},
+ {id:'N',n:'API-Schnittstellen',p:['B','C'],d:4,c:2,r:1,w:'neues Arbeitspaket (noch ohne Unterpunkte)'},
+ {id:'D',n:'Katalog',p:['N'],d:10,c:3,r:1,w:'3.1 Katalogliste/Suche · 3.2 Produktdetail/Medien · 3.3 Konfiguration/Kaufaktion'},
+ {id:'J',n:'Konto/Gast',p:['N'],d:8,c:3,r:0,w:'5.1 Login/Registrierung/Reset · 5.2 Konto/Profil/Bestellungen · 5.3 Gastzugang'},
+ {id:'L',n:'Support/Consent',p:['N'],d:4,c:3,r:3,w:'6.1 Kontakt/FAQ · 6.2 Consent/Tracking · 6.3 Newsletter/Download/Chatbot'},
+ {id:'E',n:'Warenkorb',p:['D'],d:6,c:4,r:1,w:'4.1 Warenkorbseite'},
+ {id:'K',n:'Adminoberfläche',p:['D'],d:10,c:4,r:2,w:'7.1 Admin-Layout/Produktpflege · 7.2 Rollen/Berechtigungen'},
+ {id:'F',n:'Checkout',p:['E','J'],d:12,c:5,r:1,w:'4.2 Adresse/Versand · 4.3 Bezahlung/Bestellprüfung · 4.4 Bestätigung/Rechnung/Fehler'},
+ {id:'G',n:'Integration',p:['F','K','L'],d:6,c:6,r:1,w:'9.1 API-Anbindung/Fehlermapping'},
+ {id:'H',n:'Qualität/Abnahme',p:['G'],d:8,c:7,r:1,w:'8.1 A11y/Tastatur · 8.2 Funktion/Browser/Responsive · 8.3 Performance/Security/Review'},
+ {id:'I',n:'Release',p:['H'],d:4,c:8,r:1,w:'9.2 Release'},
+ {id:'M',n:'Dokumentation',p:['I'],d:2,c:9,r:1,w:'10.1 Dokumentieren (im Gantt als J)'}
+];
+const DSTART='2026-12-11',KEY='fk-netzplan-v3',V2='fk-netzplan-v2',OLD='fk-netzplan-v1';
+const clone=()=>DEFV.map(v=>({s:'',...v,p:[...v.p]}));
+let V=clone(),unit='Wochen',pos={},pstart=DSTART,edId=null,by={},selA=null;
+try{
+  const ok=s=>s&&Array.isArray(s.V)&&s.V.every(v=>v&&typeof v.id==='string'&&Array.isArray(v.p));
+  const s=JSON.parse(localStorage.getItem(KEY)||'null'),s2=JSON.parse(localStorage.getItem(V2)||'null');
+  if(ok(s)){V=s.V;unit=s.unit||unit;pos=s.pos||{};pstart=s.pstart||pstart}
+  else if(ok(s2)){/* B und C parallel: C nach A, N nach B und C; neues Raster */
+    V=s2.V;const g=Object.fromEntries(V.map(v=>[v.id,v]));
+    if(g.C&&g.C.p.join()==='B')g.C.p=['A'];if(g.N&&g.N.p.join()==='C')g.N.p=['B','C'];
+    V.forEach(v=>{const d=DEFV.find(x=>x.id===v.id);if(d){v.c=d.c;v.r=d.r}});unit=s2.unit||unit;pstart=s2.pstart||pstart}
+  else{const o=JSON.parse(localStorage.getItem(OLD)||'null');if(o){V.forEach(v=>{if(o.dur&&o.dur[v.id]!=null)v.d=+o.dur[v.id]||0});unit=o.unit||unit}}
+}catch(e){}
+const NW=170,NH=112,GX=64,GY=40,P=26,COLS=10,ROWS=4;
+const home=v=>({x:P+(v.c||0)*(NW+GX),y:P+(v.r||0)*(NH+GY)});
+const X=v=>(pos[v.id]||home(v)).x,Y=v=>(pos[v.id]||home(v)).y;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({V,unit,pos,pstart}))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pd=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const okD=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'');
+const K=()=>unit==='Wochen'?7:1;
+const off=s=>Math.round((pd(s)-pd(pstart))/864e5)/K();
+const dAt=(t,minus=0)=>{const d=pd(pstart);d.setDate(d.getDate()+Math.round(t*K())-minus);return d};
+const fd=d=>d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'});
+const span=v=>`${fd(dAt(v.faz))} – ${fd(v.d>0?dAt(v.fez,1):dAt(v.faz))}`;
+const f=n=>Number.isInteger(n)?n:n.toFixed(1).replace('.',',');
+const short=s=>s.length>18?s.slice(0,17)+'…':s;
+
+function calc(){
+  by=Object.fromEntries(V.map(v=>[v.id,v]));
+  V.forEach(v=>{v.p=v.p.filter(p=>by[p]&&p!==v.id)});
+  V.forEach(v=>v.su=V.filter(x=>x.p.includes(v.id)).map(x=>x.id));
+  const seen=new Set,ord=[],vis=v=>{if(seen.has(v.id))return;seen.add(v.id);v.p.forEach(p=>vis(by[p]));ord.push(v)};
+  V.forEach(vis);
+  ord.forEach(v=>{v.d=Math.max(0,+v.d||0);v.fx=okD(v.s)?off(v.s):null;v.faz=Math.max(0,v.fx??0,...v.p.map(p=>by[p].fez));v.fez=v.faz+v.d});
+  const end=V.length?Math.max(...V.map(v=>v.fez)):0;
+  [...ord].reverse().forEach(v=>{v.sez=v.su.length?Math.min(...v.su.map(s=>by[s].saz)):end;v.saz=v.sez-v.d;v.gp=v.saz-v.faz;v.fp=(v.su.length?Math.min(...v.su.map(s=>by[s].faz)):end)-v.fez});
+  V.forEach(v=>{['gp','fp'].forEach(k=>v[k]=Math.round(v[k]*1e6)/1e6)});
+  return end;
+}
+
+function drawNet(){
+  const W=Math.max(P*2+COLS*NW+(COLS-1)*GX,...V.map(v=>X(v)+NW+P)),H=Math.max(P*2+ROWS*NH+(ROWS-1)*GY,...V.map(v=>Y(v)+NH+P));
+  const s=$('svg');s.setAttribute('width',W);s.setAttribute('height',H);s.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  let a='<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--sl)"/></marker><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--red)"/></marker></defs>';
+  V.forEach(t=>t.p.forEach(pid=>{
+    const p=by[pid],crit=p.gp===0&&t.gp===0&&t.faz===p.fez;
+    const pcx=X(p)+NW/2,pcy=Y(p)+NH/2,tcx=X(t)+NW/2,tcy=Y(t)+NH/2,dx=tcx-pcx,dy=tcy-pcy;
+    let d;
+    if(Math.abs(dx)>=NW+16||Math.abs(dy)<NH+16){const r=dx>=0,x1=r?X(p)+NW:X(p),x2=r?X(t)-2:X(t)+NW+2,xm=Math.round((x1+x2)/2);d=pcy===tcy?`M${x1} ${pcy}H${x2}`:`M${x1} ${pcy}H${xm}V${tcy}H${x2}`}else{const b=dy>0,y1=b?Y(p)+NH:Y(p),y2=b?Y(t)-2:Y(t)+NH+2,ym=Math.round((y1+y2)/2);d=pcx===tcx?`M${pcx} ${y1}V${y2}`:`M${pcx} ${y1}V${ym}H${tcx}V${y2}`}
+    const sl=selA&&selA.f===pid&&selA.t===t.id;
+    a+=`<path d="${d}" fill="none" stroke="${sl?'var(--ink)':crit?'var(--red)':'var(--sl)'}" stroke-width="${sl?4:crit?3:2}"${sl?' stroke-dasharray="8 5"':''} marker-end="url(#${crit?'arr':'ar'})"/>`;
+    a+=`<path class="hit" data-f="${esc(pid)}" data-t="${esc(t.id)}" d="${d}" fill="none" stroke="transparent" stroke-width="16"><title>Pfeil ${esc(pid)} → ${esc(t.id)} (anklicken zum Löschen)</title></path>`;
+  }));
+  V.forEach(v=>{
+    const x=X(v),y=Y(v),c=v.gp===0,st=c?'var(--red)':'var(--ink)',rh=NH/4,cw=NW/3,id=esc(v.id);
+    a+=`<g class="nd${v.id===edId?' sel':''}" data-id="${id}" tabindex="0" role="button" aria-label="Vorgang ${id} ${esc(v.n)} bearbeiten oder verschieben"><title>${esc(v.n)}</title>`;
+    a+=`<text class="dt${v.fx!=null?' fx':''}" x="${x}" y="${y-7}">${v.fx!=null?'fest ':''}${span(v)}</text>`;
+    a+=`<rect class="bx" x="${x}" y="${y}" width="${NW}" height="${NH}" fill="var(--node)" stroke="${st}" stroke-width="${c?2.5:1.5}"/>`;
+    for(let i=1;i<4;i++)a+=`<line x1="${x}" x2="${x+NW}" y1="${y+i*rh}" y2="${y+i*rh}" stroke="var(--rule)"/>`;
+    a+=`<line x1="${x+cw}" x2="${x+cw}" y1="${y}" y2="${y+NH}" stroke="var(--rule)"/><line x1="${x+2*cw}" x2="${x+2*cw}" y1="${y}" y2="${y+rh}" stroke="var(--rule)"/><line x1="${x+2*cw}" x2="${x+2*cw}" y1="${y+2*rh}" y2="${y+NH}" stroke="var(--rule)"/>`;
+    const T=(col,row,txt,o='')=>`<text x="${x+cw*col+cw/2}" y="${y+rh*row+rh/2+4.5}" text-anchor="middle" font-size="13" ${o}>${esc(txt)}</text>`;
+    a+=T(0,0,f(v.faz))+T(2,0,f(v.fez))+T(0,1,v.id,'font-weight="700"'+(c?' style="fill:var(--red)"':''));
+    a+=`<text x="${x+cw+8}" y="${y+rh+rh/2+4.5}" font-size="12.5" font-weight="600">${esc(short(v.n))}</text>`;
+    a+=T(0,2,f(v.d))+T(1,2,f(v.gp),c?'style="fill:var(--red)" font-weight="700"':'')+T(2,2,f(v.fp))+T(0,3,f(v.saz))+T(2,3,f(v.sez));
+    a+=`<g class="hd"><title>Ziehen, um einen Pfeil von ${id} zu zeichnen</title><circle cx="${x+NW}" cy="${y+NH/2}" r="9" fill="var(--sl)" stroke="var(--node)" stroke-width="2"/><path d="M${x+NW-4} ${y+NH/2}h8M${x+NW} ${y+NH/2-4}v8" stroke="#fff" stroke-width="2" pointer-events="none"/></g></g>`;
+  });
+  s.innerHTML=a;
+}
+
+const zr=v=>`${span(v)}${v.fx!=null?' <b>fest</b>':''}`;
+function drawTable(){
+  $('tb').innerHTML=V.map(v=>`<tr class="${v.gp===0?'crit':''}"><td><button class="id" type="button" data-ed="${esc(v.id)}" aria-label="Vorgang ${esc(v.id)} bearbeiten">${esc(v.id)}</button></td><td>${esc(v.n)}<small>${esc(v.w||'')}</small></td><td>${esc(v.p.join(', ')||'–')}</td><td class="n"><input type="number" min="0" step="1" inputmode="decimal" data-id="${esc(v.id)}" value="${v.d}" aria-label="Dauer ${esc(v.n)}"></td><td class="dt">${zr(v)}</td><td class="n">${f(v.faz)}</td><td class="n">${f(v.fez)}</td><td class="n">${f(v.saz)}</td><td class="n">${f(v.sez)}</td><td class="n gp">${f(v.gp)}</td><td class="n">${f(v.fp)}</td></tr>`).join('')||'<tr><td colspan="11">Keine Vorgänge. Oben „+ Neuer Vorgang“ anklicken.</td></tr>';
+}
+
+function render(full){
+  const end=calc(),cp=V.filter(v=>v.gp===0).map(v=>v.id);
+  if(selA&&!(by[selA.t]&&by[selA.t].p.includes(selA.f)))hideAB();
+  $('hDur').textContent=`${f(end)} ${unit}`;$('kDur').textContent=`${f(end)} ${unit}`;
+  $('kEnd').textContent=V.length?`Gesamtdauer · ${fd(pd(pstart))} bis ${fd(dAt(end,1))}`:'Gesamtdauer';
+  $('kCp').textContent=cp.join(' → ')||'–';
+  const b=V.filter(v=>v.gp>0);$('kBuf').textContent=b.length?b.map(v=>`${v.id} (${f(v.gp)})`).join(', '):'keine';
+  drawNet();
+  if(full)drawTable();else V.forEach(v=>{const i=document.querySelector(`#tb input[data-id="${CSS.escape(v.id)}"]`);if(!i)return;const r=i.closest('tr');r.className=v.gp===0?'crit':'';const c=r.cells;c[4].innerHTML=zr(v);[v.faz,v.fez,v.saz,v.sez,v.gp,v.fp].forEach((n,k)=>c[5+k].textContent=f(n))});
+  if(edId)info();
+  save();
+}
+
+/* ---------- Editor ---------- */
+const ed=$('ed');
+const cur=()=>by[edId];
+function desc(id){const out=new Set,st=[id];while(st.length){const x=st.pop();V.forEach(v=>{if(v.p.includes(x)&&!out.has(v.id)){out.add(v.id);st.push(v.id)}})}return out}
+function info(){const v=cur();if(!v)return;$('eInfo').textContent=`${span(v)} · FAZ ${f(v.faz)} · FEZ ${f(v.fez)} · GP ${f(v.gp)} · FP ${f(v.fp)}${v.gp===0?' · kritisch':''}`}
+function preds(){
+  const v=cur(),bad=desc(v.id);
+  $('eP').innerHTML=V.filter(o=>o.id!==v.id).map(o=>{const dis=bad.has(o.id);return`<label class="${dis?'dis':''}" title="${esc(o.n)}"><input type="checkbox" value="${esc(o.id)}" ${v.p.includes(o.id)?'checked':''} ${dis?'disabled':''}>${esc(o.id)}</label>`}).join('')||'<span class="hint">Keine anderen Vorgänge.</span>';
+}
+function openEd(id){
+  edId=id;const v=cur();if(!v)return;
+  $('eT').textContent=`Vorgang ${v.id} bearbeiten`;$('eN').value=v.n;$('eD').value=v.d;$('eS').value=okD(v.s)?v.s:'';$('eW').value=v.w||'';$('eU').textContent=unit;
+  $('eDel').textContent='Vorgang löschen';$('eDel').dataset.arm='';
+  preds();ed.hidden=false;render(false);drawNet();info();$('eN').focus({preventScroll:true});
+}
+function closeEd(){const id=edId;edId=null;ed.hidden=true;drawNet();const g=id&&$('svg').querySelector(`g[data-id="${CSS.escape(id)}"]`);if(g)g.focus({preventScroll:true})}
+$('eN').addEventListener('input',e=>{cur().n=e.target.value;render(true)});
+$('eD').addEventListener('input',e=>{cur().d=e.target.value===''?0:+e.target.value;render(true)});
+$('eS').addEventListener('input',e=>{cur().s=e.target.value;render(true)});
+$('eSx').addEventListener('click',()=>{cur().s='';$('eS').value='';render(true)});
+$('eW').addEventListener('input',e=>{cur().w=e.target.value;render(true)});
+$('eP').addEventListener('change',e=>{const v=cur();v.p=[...$('eP').querySelectorAll('input:checked')].map(i=>i.value);render(true);preds()});
+$('eOk').addEventListener('click',closeEd);
+$('eDel').addEventListener('click',e=>{
+  const b=e.currentTarget;if(!b.dataset.arm){b.dataset.arm='1';b.textContent='Wirklich löschen?';return}
+  const id=edId;V=V.filter(v=>v.id!==id);V.forEach(v=>v.p=v.p.filter(p=>p!==id));delete pos[id];edId=null;ed.hidden=true;render(true);
+  $('msg').textContent=`Vorgang ${id} gelöscht.`;
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ed.hidden)closeEd()});
+$('tb').addEventListener('click',e=>{const b=e.target.closest('button[data-ed]');if(b)openEd(b.dataset.ed)});
+$('add').addEventListener('click',()=>{
+  const used=new Set(V.map(v=>v.id));let id=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(c=>!used.has(c));for(let i=1;!id;i++)if(!used.has('V'+i))id='V'+i;
+  calc();let spot=null;
+  for(let r=0;r<12&&!spot;r++)for(let c=0;c<COLS&&!spot;c++){const x=P+c*(NW+GX),y=P+r*(NH+GY);if(!V.some(v=>Math.abs(X(v)-x)<NW+20&&Math.abs(Y(v)-y)<NH+20))spot={x,y}}
+  V.push({id,n:'Neuer Vorgang',p:[],d:1,s:'',w:'',c:0,r:0});pos[id]=spot||{x:P,y:P};
+  render(true);openEd(id);
+  const g=$('svg').querySelector(`g[data-id="${id}"]`);if(g)g.scrollIntoView({block:'nearest',inline:'nearest'});
+});
+
+/* ---------- Pfeile ---------- */
+let sayT;const say=t=>{$('nmsg').textContent=t;clearTimeout(sayT);sayT=setTimeout(()=>$('nmsg').textContent='',3500)};
+function hideAB(){selA=null;$('ab').hidden=true}
+function addLink(f,t){const T=by[t];if(!T||f===t)return;
+  if(T.p.includes(f))return say(`Pfeil ${f} → ${t} gibt es schon.`);
+  if(desc(t).has(f))return say(`Pfeil ${f} → ${t} geht nicht: ${t} liegt schon vor ${f} (Kreis).`);
+  T.p.push(f);render(true);if(edId)preds();say(`Pfeil ${f} → ${t} hinzugefügt.`)}
+function delLink(){if(!selA)return;const{f,t}=selA;by[t].p=by[t].p.filter(p=>p!==f);hideAB();render(true);if(edId)preds();say(`Pfeil ${f} → ${t} gelöscht.`)}
+$('abDel').addEventListener('click',delLink);
+$('abX').addEventListener('click',()=>{hideAB();drawNet()});
+document.addEventListener('keydown',e=>{if(!selA||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();delLink()}else if(e.key==='Escape'){hideAB();drawNet()}});
+
+/* ---------- Ziehen / Klicken ---------- */
+{
+  const svg=$('svg');let drag=null,link=null;
+  const nodeAt=q=>V.find(o=>q.x>=X(o)&&q.x<=X(o)+NW&&q.y>=Y(o)&&q.y<=Y(o)+NH);
+  const pt=e=>{const r=svg.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+  svg.addEventListener('pointerdown',e=>{const q0=pt(e),h=e.target.closest('g.hd');
+    if(h){link={from:h.closest('g.nd').dataset.id,to:null};hideAB();svg.setPointerCapture(e.pointerId);svg.classList.add('linking');e.preventDefault();return}
+    const hp=e.target.closest('path.hit');
+    if(hp){selA={f:hp.dataset.f,t:hp.dataset.t};const ab=$('ab');$('abT').textContent=`Pfeil ${selA.f} → ${selA.t}`;ab.hidden=false;ab.style.left=Math.min(q0.x+10,svg.clientWidth-240)+'px';ab.style.top=(q0.y+10)+'px';drawNet();e.preventDefault();return}
+    const g=e.target.closest('g.nd');if(!g){if(selA){hideAB();drawNet()}return}if(selA){hideAB()}const v=by[g.dataset.id],q=pt(e);drag={id:v.id,dx:q.x-X(v),dy:q.y-Y(v),sx:q.x,sy:q.y,moved:false,ox:X(v),oy:Y(v),over:null};svg.setPointerCapture(e.pointerId);e.preventDefault()});
+  svg.addEventListener('pointermove',e=>{
+    if(link){const q=pt(e),fv=by[link.from],o=nodeAt(q);link.to=o&&o.id!==fv.id?o.id:null;drawNet();
+      svg.insertAdjacentHTML('beforeend',`<line x1="${X(fv)+NW}" y1="${Y(fv)+NH/2}" x2="${q.x}" y2="${q.y}" stroke="var(--sl)" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#ar)" pointer-events="none"/>`);
+      if(link.to){const og=svg.querySelector(`g[data-id="${CSS.escape(link.to)}"]`);if(og)og.classList.add('over')}return}
+    if(!drag)return;const q=pt(e);if(!drag.moved&&Math.hypot(q.x-drag.sx,q.y-drag.sy)<6)return;if(!drag.moved){drag.moved=true;svg.classList.add('dragging')}
+    pos[drag.id]={x:Math.max(4,Math.round((q.x-drag.dx)/2)*2),y:Math.max(20,Math.round((q.y-drag.dy)/2)*2)};const dv=by[drag.id],cx=X(dv)+NW/2,cy=Y(dv)+NH/2,o=V.find(o=>o.id!==dv.id&&cx>X(o)&&cx<X(o)+NW&&cy>Y(o)&&cy<Y(o)+NH);drag.over=o?o.id:null;drawNet();if(o){const og=svg.querySelector(`g[data-id="${CSS.escape(o.id)}"]`);if(og)og.classList.add('over')}});
+  const end=()=>{if(link){const{from,to}=link;link=null;svg.classList.remove('linking');if(to)addLink(from,to);else drawNet();return}
+    if(!drag)return;const{id,moved:m,over:ov,ox,oy}=drag;drag=null;svg.classList.remove('dragging');
+    if(!m){openEd(id);return}
+    if(ov){const o=by[ov];pos[id]={x:X(o),y:Y(o)};pos[ov]={x:ox,y:oy};drawNet()}save();const g=svg.querySelector(`g[data-id="${CSS.escape(id)}"]`);if(g)g.focus({preventScroll:true})};
+  svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',()=>{if(link)link.to=null;if(drag)drag.moved=true;end()});
+  svg.addEventListener('keydown',e=>{const g=e.target.closest('g.nd');if(!g)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openEd(g.dataset.id);return}
+    const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!k)return;e.preventDefault();const v=by[g.dataset.id],st=e.shiftKey?50:10;pos[v.id]={x:Math.max(4,X(v)+k[0]*st),y:Math.max(20,Y(v)+k[1]*st)};drawNet();save();svg.querySelector(`g[data-id="${CSS.escape(v.id)}"]`).focus({preventScroll:true})});
+  $('layout').addEventListener('click',()=>{pos={};drawNet();save()});
+}
+
+$('unit').value=unit;$('pstart').value=pstart;
+$('unit').addEventListener('change',e=>{unit=e.target.value;$('eU').textContent=unit;render(false)});
+$('pstart').addEventListener('change',e=>{if(okD(e.target.value)){pstart=e.target.value;render(true)}});
+$('tb').addEventListener('input',e=>{const i=e.target.closest('input');if(!i)return;by[i.dataset.id].d=i.value===''?0:+i.value;if(edId===i.dataset.id)$('eD').value=by[edId].d;render(false)});
+$('reset').addEventListener('click',()=>{V=clone();pstart=DSTART;$('pstart').value=pstart;edId=null;ed.hidden=true;render(true);$('msg').textContent='Beispielwerte wiederhergestellt.'});
+$('copy').addEventListener('click',async()=>{
+  const rows=[['Nr','Vorgang','Vorgänger','Dauer ('+unit+')','Beginn','Ende','Fester Beginn','FAZ','FEZ','SAZ','SEZ','GP','FP'],...V.map(v=>[v.id,v.n,v.p.join(', '),v.d,fd(dAt(v.faz)),fd(v.d>0?dAt(v.fez,1):dAt(v.faz)),okD(v.s)?fd(pd(v.s)):'',v.faz,v.fez,v.saz,v.sez,v.gp,v.fp].map(x=>String(x).replace(/[\t\n]/g,' ')))];
+  try{await navigator.clipboard.writeText(rows.map(r=>r.join('\t')).join('\n'));$('msg').textContent='Kopiert – in Excel einfügen.'}catch(e){$('msg').textContent='Kopieren wurde vom Browser blockiert.'}
+});
+render(true);
+}
+</script>
+</body>
+</html>
